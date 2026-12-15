@@ -528,11 +528,9 @@ class MainActivity : ComponentActivity() {
                 if (text.isNotBlank()) {
                     result.append(text)
                 }
-            }
-
-            result.toString().ifBlank {
-                "Gemini не вернул текстовый ответ."
-            }
+            return result.toString().ifBlank {
+                  "Gemini не вернул текстовый ответ."
+                }
 
         } finally {
             connection.disconnect()
