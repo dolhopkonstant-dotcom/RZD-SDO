@@ -1,441 +1,436 @@
-
 package com.rzdsdo.app
 
-import android.app.Activity
+import android.Manifest
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var root: LinearLayout
     private lateinit var questionInput: EditText
-    private lateinit var answerText: TextView
-    private lateinit var imagePreview: ImageView
-    private lateinit var imageInfo: TextView
+    private lateinit var apiInput: EditText
+    private lateinit var answerView: TextView
+    private lateinit var historyView: LinearLayout
+    private lateinit var statusView: TextView
 
     private var selectedImage: Uri? = null
-
-    private val red = Color.rgb(220, 38, 48)
-    private val dark = Color.rgb(15, 16, 20)
-    private val card = Color.rgb(27, 29, 35)
-    private val field = Color.rgb(37, 39, 47)
-    private val white = Color.WHITE
-    private val gray = Color.rgb(165, 168, 178)
+    private val prefs by lazy {
+        getSharedPreferences("rzd_sdo", MODE_PRIVATE)
+    }
 
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) {
-                selectedImage = uri
-                imagePreview.setImageURI(uri)
-                imagePreview.visibility = View.VISIBLE
-                imageInfo.visibility = View.VISIBLE
-                imageInfo.text = "Фотография добавлена"
-            }
+            selectedImage = uri
+            statusView.text =
+                if (uri != null) "Фотография выбрана" else "Фотография не выбрана"
         }
 
-    private val voiceInput =
-        registerForActivityResult(
-            ActivityResultContracts.StartActivityForResult()
-        ) { result ->
-
-            if (result.resultCode == Activity.RESULT_OK) {
-                val words = result.data
+    private val speechLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val text = result.data
                     ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                     ?.firstOrNull()
 
-                if (!words.isNullOrBlank()) {
-                    questionInput.setText(words)
-                    questionInput.setSelection(questionInput.text.length)
+                if (!text.isNullOrBlank()) {
+                    questionInput.setText(text)
                 }
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        window.statusBarColor = dark
-        window.navigationBarColor = dark
-        window.decorView.systemUiVisibility = 0
-
-        createInterface()
+        buildInterface()
+        loadHistory()
     }
 
-    private fun createInterface() {
+    private fun buildInterface() {
+        val scroll = ScrollView(this)
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(dark)
+            setPadding(32, 35, 32, 35)
+            setBackgroundColor(0xFF101010.toInt())
         }
 
-        val scroll = ScrollView(this).apply {
-            fillViewport = true
-            clipToPadding = false
-            setPadding(dp(18), dp(12), dp(18), dp(24))
+        scroll.addView(root)
+        setContentView(scroll)
+
+        addText("RZD SDO", 30, 0xFFFF3030.toInt())
+        addText("AI-помощник по обучению СДО РЖД", 15)
+
+        addText("Ключ Gemini API", 16)
+
+        apiInput = EditText(this).apply {
+            hint = "Вставь свой API-ключ"
+            setSingleLine(true)
+            setText(prefs.getString("api_key", ""))
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF999999.toInt())
+            setBackgroundColor(0xFF252525.toInt())
         }
+        root.addView(apiInput, params())
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val saveKey = makeButton("СОХРАНИТЬ КЛЮЧ")
+        saveKey.setOnClickListener {
+            val key = apiInput.text.toString().trim()
+            prefs.edit().putString("api_key", key).apply()
+            toast("Ключ сохранён")
         }
+        root.addView(saveKey, params())
 
-        // HEADER
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(5))
-        }
-
-        val logo = TextView(this).apply {
-            text = "РЖД"
-            textSize = 17f
-            setTextColor(white)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = rounded(red, 14)
-            layoutParams = LinearLayout.LayoutParams(
-                dp(58), dp(52)
-            )
-        }
-
-        val headerText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), 0, 0, 0)
-        }
-
-        headerText.addView(makeText("RZD SDO", 23f, white, true))
-        headerText.addView(
-            makeText("УМНЫЙ ПОМОЩНИК МАШИНИСТА", 10f, gray)
-        )
-
-        header.addView(logo)
-        header.addView(headerText)
-
-        // WELCOME CARD
-
-        val welcomeCard = makePanel()
-
-        welcomeCard.addView(
-            makeText("Чем могу помочь?", 23f, white, true)
-        )
-
-        welcomeCard.addView(
-            makeText(
-                "Задавай вопросы по обучению и СДО РЖД",
-                13f,
-                gray
-            ).apply {
-                setPadding(0, dp(7), 0, 0)
-            }
-        )
-
-        // QUESTION INPUT
-
-        val questionCard = makePanel()
-
-        questionCard.addView(
-            makeText("ТВОЙ ВОПРОС", 12f, gray, true)
-        )
+        addText("Твой вопрос", 19)
 
         questionInput = EditText(this).apply {
             hint = "Напиши вопрос по СДО РЖД..."
-            textSize = 16f
-            setTextColor(white)
-            setHintTextColor(Color.rgb(125, 128, 138))
-            gravity = Gravity.TOP
-            minLines = 4
-            maxLines = 7
-            setPadding(dp(13), dp(13), dp(13), dp(13))
-            background = rounded(field, 12)
+            minLines = 3
+            gravity = android.view.Gravity.TOP
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF999999.toInt())
+            setBackgroundColor(0xFF252525.toInt())
         }
+        root.addView(questionInput, params())
 
-        questionCard.addView(
-            questionInput,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-            }
-        )
-
-        // IMAGE PREVIEW
-
-        imagePreview = ImageView(this).apply {
-            visibility = View.GONE
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            background = rounded(field, 12)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-        }
-
-        questionCard.addView(
-            imagePreview,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(190)
-            ).apply {
-                topMargin = dp(12)
-            }
-        )
-
-        imageInfo = makeText(
-            "Фотография добавлена",
-            12f,
-            gray
-        ).apply {
-            visibility = View.GONE
-            setPadding(0, dp(7), 0, 0)
-        }
-
-        questionCard.addView(imageInfo)
-
-        // PHOTO BUTTON
-
-        val photoButton = makeActionButton(
-            "📷",
-            "Добавить фотографию",
-            "Выбрать изображение из галереи"
-        ) {
+        root.addView(makeButton("ВЫБРАТЬ ФОТО"), params()).setOnClickListener {
             imagePicker.launch("image/*")
         }
 
-        // VOICE BUTTON
-
-        val voiceButton = makeActionButton(
-            "🎤",
-            "Голосовой ввод",
-            "Продиктовать вопрос"
-        ) {
-            val intent = Intent(
-                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-            ).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    "ru-RU"
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_PROMPT,
-                    "Продиктуй вопрос"
-                )
-            }
-
-            try {
-                voiceInput.launch(intent)
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    "Голосовой ввод недоступен",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        root.addView(makeButton("ГОЛОСОВОЙ ВВОД"), params()).setOnClickListener {
+            startVoiceInput()
         }
 
-        // SEND BUTTON
+        statusView = addText("Фотография не выбрана", 13)
 
-        val sendButton = TextView(this).apply {
-            text = "ОТПРАВИТЬ ВОПРОС   ➜"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
-            gravity = Gravity.CENTER
-            background = rounded(red, 14)
-            setPadding(dp(15), dp(18), dp(15), dp(18))
-            isClickable = true
-            isFocusable = true
-
-            setOnClickListener {
-                val question = questionInput.text.toString().trim()
-
-                if (question.isEmpty() && selectedImage == null) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Введи вопрос или добавь фотографию",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Подключение Gemini будет добавлено следующим этапом",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
+        root.addView(makeButton("ОТПРАВИТЬ ВОПРОС"), params()).setOnClickListener {
+            sendQuestion()
         }
 
-        // ANSWER
+        addText("Ответ помощника", 20)
 
-        val answerCard = makePanel()
+        answerView = addText("Здесь появится ответ Gemini.", 16)
 
-        answerCard.addView(
-            makeText("ОТВЕТ ПОМОЩНИКА", 12f, gray, true)
-        )
+        addText("История вопросов", 20)
 
-        answerText = makeText(
-            "Здесь появятся ответы, объяснения и разбор заданий по материалам СДО РЖД.",
-            15f,
-            white
-        ).apply {
-            setPadding(0, dp(14), 0, dp(5))
+        root.addView(makeButton("ОЧИСТИТЬ ИСТОРИЮ"), params()).setOnClickListener {
+            prefs.edit().remove("history").apply()
+            loadHistory()
+            toast("История очищена")
         }
 
-        answerCard.addView(answerText)
-
-        // FOOTER
-
-        val footer = makeText(
-            "RZD SDO  •  ПОМОЩНИК ДЛЯ ОБУЧЕНИЯ",
-            10f,
-            gray
-        ).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(25), 0, dp(10))
-        }
-
-        // BUILD SCREEN
-
-        content.addView(header)
-        content.addView(space(20))
-        content.addView(welcomeCard)
-        content.addView(space(15))
-        content.addView(questionCard)
-        content.addView(space(12))
-        content.addView(photoButton)
-        content.addView(space(10))
-        content.addView(voiceButton)
-        content.addView(space(15))
-        content.addView(sendButton)
-        content.addView(space(22))
-        content.addView(answerCard)
-        content.addView(footer)
-
-        scroll.addView(content)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-
-        setContentView(root)
-    }
-
-    private fun makePanel(): LinearLayout {
-        return LinearLayout(this).apply {
+        historyView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(17), dp(16), dp(17))
-            background = rounded(card, 17)
         }
+        root.addView(historyView, params())
     }
 
-    private fun makeText(
+    private fun addText(
         value: String,
         size: Float,
-        color: Int,
-        bold: Boolean = false
+        color: Int = 0xFFFFFFFF.toInt()
     ): TextView {
-        return TextView(this).apply {
+        val view = TextView(this).apply {
             text = value
             textSize = size
             setTextColor(color)
+            setPadding(0, 14, 0, 14)
+        }
+        root.addView(view, params())
+        return view
+    }
 
-            if (bold) {
-                typeface = Typeface.DEFAULT_BOLD
+    private fun makeButton(value: String): Button {
+        return Button(this).apply {
+            text = value
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xFFB71C1C.toInt())
+        }
+    }
+
+    private fun params(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = 12
+        }
+    }
+
+    private fun startVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Продиктуй вопрос")
+        }
+
+        try {
+            speechLauncher.launch(intent)
+        } catch (e: Exception) {
+            toast("Голосовой ввод недоступен")
+        }
+    }
+
+    private fun sendQuestion() {
+        val question = questionInput.text.toString().trim()
+        val key = apiInput.text.toString().trim()
+
+        if (key.isEmpty()) {
+            toast("Сначала введи API-ключ Gemini")
+            return
+        }
+
+        if (question.isEmpty() && selectedImage == null) {
+            toast("Напиши вопрос или выбери фотографию")
+            return
+        }
+
+        prefs.edit().putString("api_key", key).apply()
+
+        answerView.text = "Gemini анализирует запрос..."
+        val imageUri = selectedImage
+        selectedImage = null
+        statusView.text = "Фотография не выбрана"
+
+        executor.execute {
+            try {
+                val answer = askGemini(key, question, imageUri)
+
+                runOnUiThread {
+                    answerView.text = answer
+                    saveHistory(question, answer)
+                    loadHistory()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    answerView.text = "Ошибка: ${e.message ?: "Не удалось получить ответ"}"
+                }
             }
         }
     }
 
-    private fun makeActionButton(
-        icon: String,
-        title: String,
-        subtitle: String,
-        action: () -> Unit
-    ): LinearLayout {
+    private fun askGemini(
+        key: String,
+        question: String,
+        imageUri: Uri?
+    ): String {
 
-        val button = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = rounded(card, 15)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { action() }
-        }
-
-        val iconView = TextView(this).apply {
-            text = icon
-            textSize = 25f
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                dp(43), dp(43)
-            )
-        }
-
-        val textColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
-        }
-
-        textColumn.addView(
-            makeText(title, 15f, white, true)
+        val url = URL(
+            "https://generativelanguage.googleapis.com/v1beta/models/" +
+                "gemini-2.5-flash:generateContent"
         )
 
-        textColumn.addView(
-            makeText(subtitle, 11f, gray).apply {
-                setPadding(0, dp(4), 0, 0)
+        val parts = JSONArray()
+
+        val prompt = """
+            Ты — учебный помощник по СДО РЖД.
+            Отвечай на русском языке.
+            Объясняй простыми словами.
+            При решении задач показывай формулы и ход решения.
+            При анализе фотографий внимательно изучай текст и изображения.
+            Если информации недостаточно, честно сообщи об этом.
+            Не выдумывай правила безопасности и нормативы.
+
+            Вопрос пользователя:
+            $question
+        """.trimIndent()
+
+        parts.put(JSONObject().put("text", prompt))
+
+        if (imageUri != null) {
+            val bitmap = contentResolver.openInputStream(imageUri).use {
+                BitmapFactory.decodeStream(it)
+            } ?: throw Exception("Не удалось открыть фотографию")
+
+            val scaled = Bitmap.createScaledBitmap(
+                bitmap,
+                minOf(bitmap.width, 1200),
+                (bitmap.height * minOf(1.0, 1200.0 / bitmap.width)).toInt()
+                    .coerceAtLeast(1),
+                true
+            )
+
+            val output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 80, output)
+
+            val imagePart = JSONObject()
+                .put(
+                    "inline_data",
+                    JSONObject()
+                        .put("mime_type", "image/jpeg")
+                        .put(
+                            "data",
+                            android.util.Base64.encodeToString(
+                                output.toByteArray(),
+                                android.util.Base64.NO_WRAP
+                            )
+                        )
+                )
+
+            parts.put(imagePart)
+        }
+
+        val body = JSONObject()
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put("parts", parts)
+                )
+            )
+
+        val connection = url.openConnection() as HttpURLConnection
+
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 30000
+            connection.readTimeout = 60000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("x-goog-api-key", key)
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
             }
-        )
 
-        button.addView(iconView)
-        button.addView(
-            textColumn,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
+            val code = connection.responseCode
+            val stream =
+                if (code in 200..299) connection.inputStream
+                else connection.errorStream
 
-        button.addView(
-            makeText("›", 27f, gray)
-        )
+            val response = stream.bufferedReader().use { it.readText() }
 
-        return button
-    }
+            if (code !in 200..299) {
+                throw Exception("Gemini HTTP $code: $response")
+            }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
+            val json = JSONObject(response)
+
+            return json
+                .getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+
+        } finally {
+            connection.disconnect()
         }
     }
 
-    private fun space(height: Int): View {
-        return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                1,
-                dp(height)
-            )
+    private fun saveHistory(question: String, answer: String) {
+        val history = try {
+            JSONArray(prefs.getString("history", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+
+        val item = JSONObject()
+            .put("question", question)
+            .put("answer", answer)
+
+        val updated = JSONArray()
+        updated.put(item)
+
+        for (i in 0 until minOf(history.length(), 49)) {
+            updated.put(history.getJSONObject(i))
+        }
+
+        prefs.edit().putString("history", updated.toString()).apply()
+    }
+
+    private fun loadHistory() {
+        if (!::historyView.isInitialized) return
+
+        historyView.removeAllViews()
+
+        val history = try {
+            JSONArray(prefs.getString("history", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+
+        for (i in 0 until history.length()) {
+            val item = history.optJSONObject(i) ?: continue
+            val question = item.optString("question")
+            val answer = item.optString("answer")
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(18, 12, 18, 12)
+                setBackgroundColor(0xFF252525.toInt())
+            }
+
+            val title = TextView(this).apply {
+                text = "Вопрос: $question"
+                textSize = 15f
+                setTextColor(0xFFFFFFFF.toInt())
+            }
+
+            val response = TextView(this).apply {
+                text = "Ответ: $answer"
+                textSize = 14f
+                setTextColor(0xFFCCCCCC.toInt())
+            }
+
+            val delete = Button(this).apply {
+                text = "УДАЛИТЬ"
+                setOnClickListener {
+                    deleteHistoryItem(i)
+                }
+            }
+
+            card.addView(title)
+            card.addView(response)
+            card.addView(delete)
+
+            historyView.addView(card, params())
         }
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
+    private fun deleteHistoryItem(index: Int) {
+        val old = try {
+            JSONArray(prefs.getString("history", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+
+        val updated = JSONArray()
+
+        for (i in 0 until old.length()) {
+            if (i != index) {
+                updated.put(old.getJSONObject(i))
+            }
+        }
+
+        prefs.edit().putString("history", updated.toString()).apply()
+        loadHistory()
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onDestroy() {
+        executor.shutdown()
+        super.onDestroy()
     }
 }
