@@ -1,28 +1,31 @@
 package com.rzdsdo.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
-import android.widget.*
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+
     private lateinit var root: LinearLayout
     private lateinit var questionInput: EditText
     private lateinit var apiInput: EditText
@@ -31,22 +34,35 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusView: TextView
 
     private var selectedImage: Uri? = null
+
     private val prefs by lazy {
         getSharedPreferences("rzd_sdo", MODE_PRIVATE)
     }
 
     private val imagePicker =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        registerForActivityResult(
+            ActivityResultContracts.GetContent()
+        ) { uri ->
             selectedImage = uri
-            statusView.text =
-                if (uri != null) "Фотография выбрана" else "Фотография не выбрана"
+
+            statusView.text = if (uri != null) {
+                "Фотография выбрана"
+            } else {
+                "Фотография не выбрана"
+            }
         }
 
     private val speechLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+
             if (result.resultCode == RESULT_OK) {
+
                 val text = result.data
-                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.getStringArrayListExtra(
+                        RecognizerIntent.EXTRA_RESULTS
+                    )
                     ?.firstOrNull()
 
                 if (!text.isNullOrBlank()) {
@@ -57,11 +73,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         buildInterface()
         loadHistory()
     }
 
     private fun buildInterface() {
+
         val scroll = ScrollView(this)
 
         root = LinearLayout(this).apply {
@@ -70,73 +88,129 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(0xFF101010.toInt())
         }
 
+        scroll.isFillViewport = true
         scroll.addView(root)
+
         setContentView(scroll)
 
-        addText("RZD SDO", 30, 0xFFFF3030.toInt())
-        addText("AI-помощник по обучению СДО РЖД", 15)
+        addText(
+            "RZD SDO",
+            30f,
+            0xFFFF3030.toInt()
+        )
 
-        addText("Ключ Gemini API", 16)
+        addText(
+            "AI-помощник по обучению СДО РЖД",
+            15f
+        )
+
+        addText("Ключ Gemini API", 18f)
 
         apiInput = EditText(this).apply {
-            hint = "Вставь свой API-ключ"
+            hint = "Вставь API-ключ"
             setSingleLine(true)
             setText(prefs.getString("api_key", ""))
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF999999.toInt())
             setBackgroundColor(0xFF252525.toInt())
         }
+
         root.addView(apiInput, params())
 
-        val saveKey = makeButton("СОХРАНИТЬ КЛЮЧ")
-        saveKey.setOnClickListener {
-            val key = apiInput.text.toString().trim()
-            prefs.edit().putString("api_key", key).apply()
-            toast("Ключ сохранён")
-        }
-        root.addView(saveKey, params())
+        val saveKeyButton = makeButton("СОХРАНИТЬ КЛЮЧ")
 
-        addText("Твой вопрос", 19)
+        saveKeyButton.setOnClickListener {
+            val key = apiInput.text.toString().trim()
+
+            if (key.isEmpty()) {
+                toast("Введи API-ключ")
+            } else {
+                prefs.edit()
+                    .putString("api_key", key)
+                    .apply()
+
+                toast("Ключ сохранён")
+            }
+        }
+
+        root.addView(saveKeyButton, params())
+
+        addText("Твой вопрос", 19f)
 
         questionInput = EditText(this).apply {
             hint = "Напиши вопрос по СДО РЖД..."
             minLines = 3
-            gravity = android.view.Gravity.TOP
+            gravity = Gravity.TOP
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF999999.toInt())
             setBackgroundColor(0xFF252525.toInt())
         }
+
         root.addView(questionInput, params())
 
-        root.addView(makeButton("ВЫБРАТЬ ФОТО"), params()).setOnClickListener {
+        // Кнопка выбора фотографии
+
+        val photoButton = makeButton("ВЫБРАТЬ ФОТО")
+
+        photoButton.setOnClickListener {
             imagePicker.launch("image/*")
         }
 
-        root.addView(makeButton("ГОЛОСОВОЙ ВВОД"), params()).setOnClickListener {
+        root.addView(photoButton, params())
+
+        // Голосовой ввод
+
+        val voiceButton = makeButton("ГОЛОСОВОЙ ВВОД")
+
+        voiceButton.setOnClickListener {
             startVoiceInput()
         }
 
-        statusView = addText("Фотография не выбрана", 13)
+        root.addView(voiceButton, params())
 
-        root.addView(makeButton("ОТПРАВИТЬ ВОПРОС"), params()).setOnClickListener {
+        statusView = addText(
+            "Фотография не выбрана",
+            13f
+        )
+
+        // Отправка вопроса
+
+        val sendButton = makeButton("ОТПРАВИТЬ ВОПРОС")
+
+        sendButton.setOnClickListener {
             sendQuestion()
         }
 
-        addText("Ответ помощника", 20)
+        root.addView(sendButton, params())
 
-        answerView = addText("Здесь появится ответ Gemini.", 16)
+        addText("Ответ помощника", 20f)
 
-        addText("История вопросов", 20)
+        answerView = addText(
+            "Здесь появится ответ Gemini.",
+            16f
+        )
 
-        root.addView(makeButton("ОЧИСТИТЬ ИСТОРИЮ"), params()).setOnClickListener {
-            prefs.edit().remove("history").apply()
+        addText("История вопросов", 20f)
+
+        // Очистка истории
+
+        val clearButton = makeButton("ОЧИСТИТЬ ИСТОРИЮ")
+
+        clearButton.setOnClickListener {
+            prefs.edit()
+                .remove("history")
+                .apply()
+
             loadHistory()
             toast("История очищена")
         }
 
+        root.addView(clearButton, params())
+
         historyView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+
         root.addView(historyView, params())
     }
 
@@ -145,17 +219,21 @@ class MainActivity : ComponentActivity() {
         size: Float,
         color: Int = 0xFFFFFFFF.toInt()
     ): TextView {
+
         val view = TextView(this).apply {
             text = value
             textSize = size
             setTextColor(color)
             setPadding(0, 14, 0, 14)
         }
+
         root.addView(view, params())
+
         return view
     }
 
     private fun makeButton(value: String): Button {
+
         return Button(this).apply {
             text = value
             setTextColor(0xFFFFFFFF.toInt())
@@ -164,6 +242,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun params(): LinearLayout.LayoutParams {
+
         return LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -172,14 +251,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Голосовой ввод
+
     private fun startVoiceInput() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+
+        val intent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
+
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Продиктуй вопрос")
+
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "ru-RU"
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Продиктуй вопрос"
+            )
         }
 
         try {
@@ -189,43 +282,67 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Отправка вопроса
+
     private fun sendQuestion() {
+
         val question = questionInput.text.toString().trim()
         val key = apiInput.text.toString().trim()
+
+        val imageUri = selectedImage
 
         if (key.isEmpty()) {
             toast("Сначала введи API-ключ Gemini")
             return
         }
 
-        if (question.isEmpty() && selectedImage == null) {
+        if (question.isEmpty() && imageUri == null) {
             toast("Напиши вопрос или выбери фотографию")
             return
         }
 
-        prefs.edit().putString("api_key", key).apply()
+        prefs.edit()
+            .putString("api_key", key)
+            .apply()
 
         answerView.text = "Gemini анализирует запрос..."
-        val imageUri = selectedImage
+
         selectedImage = null
         statusView.text = "Фотография не выбрана"
 
         executor.execute {
+
             try {
-                val answer = askGemini(key, question, imageUri)
+
+                val answer = askGemini(
+                    key,
+                    question,
+                    imageUri
+                )
 
                 runOnUiThread {
+
                     answerView.text = answer
-                    saveHistory(question, answer)
+
+                    saveHistory(
+                        question,
+                        answer
+                    )
+
                     loadHistory()
                 }
+
             } catch (e: Exception) {
+
                 runOnUiThread {
-                    answerView.text = "Ошибка: ${e.message ?: "Не удалось получить ответ"}"
+                    answerView.text =
+                        "Ошибка: ${e.message ?: "Неизвестная ошибка"}"
                 }
             }
         }
     }
+
+    // Запрос к Gemini
 
     private fun askGemini(
         key: String,
@@ -241,104 +358,198 @@ class MainActivity : ComponentActivity() {
         val parts = JSONArray()
 
         val prompt = """
-            Ты — учебный помощник по СДО РЖД.
+            Ты — интеллектуальный учебный помощник по СДО РЖД.
+
+            Твои задачи:
+            1. Отвечать на вопросы по железнодорожной тематике.
+            2. Объяснять правила простым и понятным языком.
+            3. Помогать изучать устройство локомотива.
+            4. Разбирать электрическую безопасность.
+            5. Решать учебные задачи с формулами.
+            6. Анализировать фотографии и задания.
+            7. Помогать готовиться к проверочным тестам.
+
             Отвечай на русском языке.
-            Объясняй простыми словами.
-            При решении задач показывай формулы и ход решения.
-            При анализе фотографий внимательно изучай текст и изображения.
-            Если информации недостаточно, честно сообщи об этом.
-            Не выдумывай правила безопасности и нормативы.
+
+            Не выдумывай нормативы, правила и инструкции.
+            Если не уверен в ответе, прямо сообщай об этом.
+            Для вопросов безопасности особенно внимательно
+            отделяй подтверждённые требования от предположений.
 
             Вопрос пользователя:
             $question
         """.trimIndent()
 
-        parts.put(JSONObject().put("text", prompt))
+        parts.put(
+            JSONObject().put("text", prompt)
+        )
+
+        // Добавление фотографии
 
         if (imageUri != null) {
-            val bitmap = contentResolver.openInputStream(imageUri).use {
-                BitmapFactory.decodeStream(it)
-            } ?: throw Exception("Не удалось открыть фотографию")
+
+            val bitmap = contentResolver
+                .openInputStream(imageUri)
+                .use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                } ?: throw Exception(
+                "Не удалось открыть фотографию"
+            )
+
+            val ratio = minOf(
+                1f,
+                1200f / bitmap.width,
+                1200f / bitmap.height
+            )
+
+            val width = (bitmap.width * ratio)
+                .toInt()
+                .coerceAtLeast(1)
+
+            val height = (bitmap.height * ratio)
+                .toInt()
+                .coerceAtLeast(1)
 
             val scaled = Bitmap.createScaledBitmap(
                 bitmap,
-                minOf(bitmap.width, 1200),
-                (bitmap.height * minOf(1.0, 1200.0 / bitmap.width)).toInt()
-                    .coerceAtLeast(1),
+                width,
+                height,
                 true
             )
 
             val output = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 80, output)
 
-            val imagePart = JSONObject()
-                .put(
+            scaled.compress(
+                Bitmap.CompressFormat.JPEG,
+                80,
+                output
+            )
+
+            val imageData =
+                android.util.Base64.encodeToString(
+                    output.toByteArray(),
+                    android.util.Base64.NO_WRAP
+                )
+
+            parts.put(
+                JSONObject().put(
                     "inline_data",
                     JSONObject()
                         .put("mime_type", "image/jpeg")
-                        .put(
-                            "data",
-                            android.util.Base64.encodeToString(
-                                output.toByteArray(),
-                                android.util.Base64.NO_WRAP
-                            )
-                        )
+                        .put("data", imageData)
                 )
+            )
 
-            parts.put(imagePart)
+            if (scaled !== bitmap) {
+                scaled.recycle()
+            }
+
+            bitmap.recycle()
         }
 
         val body = JSONObject()
             .put(
                 "contents",
                 JSONArray().put(
-                    JSONObject().put("parts", parts)
+                    JSONObject().put(
+                        "parts",
+                        parts
+                    )
                 )
             )
 
-        val connection = url.openConnection() as HttpURLConnection
+        val connection =
+            url.openConnection() as HttpURLConnection
 
         try {
+
             connection.requestMethod = "POST"
             connection.connectTimeout = 30000
             connection.readTimeout = 60000
             connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("x-goog-api-key", key)
 
-            connection.outputStream.use {
-                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "x-goog-api-key",
+                key
+            )
+
+            connection.outputStream.use { stream ->
+                stream.write(
+                    body.toString().toByteArray(Charsets.UTF_8)
+                )
             }
 
             val code = connection.responseCode
-            val stream =
-                if (code in 200..299) connection.inputStream
-                else connection.errorStream
 
-            val response = stream.bufferedReader().use { it.readText() }
+            val responseStream = if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+                    ?: throw Exception("Gemini HTTP $code")
+            }
+
+            val response = responseStream
+                .bufferedReader()
+                .use { it.readText() }
 
             if (code !in 200..299) {
-                throw Exception("Gemini HTTP $code: $response")
+                throw Exception(
+                    "Gemini HTTP $code: $response"
+                )
             }
 
             val json = JSONObject(response)
 
-            return json
-                .getJSONArray("candidates")
+            val candidates = json.optJSONArray("candidates")
+                ?: throw Exception(
+                    "Gemini не вернул ответ: $response"
+                )
+
+            if (candidates.length() == 0) {
+                throw Exception("Ответ Gemini пуст")
+            }
+
+            val responseParts = candidates
                 .getJSONObject(0)
                 .getJSONObject("content")
                 .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
+
+            val result = StringBuilder()
+
+            for (i in 0 until responseParts.length()) {
+                val part = responseParts.getJSONObject(i)
+                val text = part.optString("text")
+
+                if (text.isNotBlank()) {
+                    result.append(text)
+                }
+            }
+
+            result.toString().ifBlank {
+                "Gemini не вернул текстовый ответ."
+            }
 
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun saveHistory(question: String, answer: String) {
+    // Сохранение истории
+
+    private fun saveHistory(
+        question: String,
+        answer: String
+    ) {
+
         val history = try {
-            JSONArray(prefs.getString("history", "[]"))
+            JSONArray(
+                prefs.getString("history", "[]")
+            )
         } catch (e: Exception) {
             JSONArray()
         }
@@ -348,28 +559,40 @@ class MainActivity : ComponentActivity() {
             .put("answer", answer)
 
         val updated = JSONArray()
+
         updated.put(item)
 
         for (i in 0 until minOf(history.length(), 49)) {
-            updated.put(history.getJSONObject(i))
+            updated.put(
+                history.getJSONObject(i)
+            )
         }
 
-        prefs.edit().putString("history", updated.toString()).apply()
+        prefs.edit()
+            .putString("history", updated.toString())
+            .apply()
     }
 
+    // Отображение истории
+
     private fun loadHistory() {
+
         if (!::historyView.isInitialized) return
 
         historyView.removeAllViews()
 
         val history = try {
-            JSONArray(prefs.getString("history", "[]"))
+            JSONArray(
+                prefs.getString("history", "[]")
+            )
         } catch (e: Exception) {
             JSONArray()
         }
 
         for (i in 0 until history.length()) {
+
             val item = history.optJSONObject(i) ?: continue
+
             val question = item.optString("question")
             val answer = item.optString("answer")
 
@@ -383,16 +606,20 @@ class MainActivity : ComponentActivity() {
                 text = "Вопрос: $question"
                 textSize = 15f
                 setTextColor(0xFFFFFFFF.toInt())
+                setPadding(0, 8, 0, 8)
             }
 
             val response = TextView(this).apply {
                 text = "Ответ: $answer"
                 textSize = 14f
                 setTextColor(0xFFCCCCCC.toInt())
+                setPadding(0, 8, 0, 8)
             }
 
-            val delete = Button(this).apply {
+            val deleteButton = Button(this).apply {
+
                 text = "УДАЛИТЬ"
+
                 setOnClickListener {
                     deleteHistoryItem(i)
                 }
@@ -400,15 +627,20 @@ class MainActivity : ComponentActivity() {
 
             card.addView(title)
             card.addView(response)
-            card.addView(delete)
+            card.addView(deleteButton)
 
             historyView.addView(card, params())
         }
     }
 
+    // Удаление отдельной записи
+
     private fun deleteHistoryItem(index: Int) {
+
         val old = try {
-            JSONArray(prefs.getString("history", "[]"))
+            JSONArray(
+                prefs.getString("history", "[]")
+            )
         } catch (e: Exception) {
             JSONArray()
         }
@@ -416,17 +648,28 @@ class MainActivity : ComponentActivity() {
         val updated = JSONArray()
 
         for (i in 0 until old.length()) {
+
             if (i != index) {
-                updated.put(old.getJSONObject(i))
+                updated.put(
+                    old.getJSONObject(i)
+                )
             }
         }
 
-        prefs.edit().putString("history", updated.toString()).apply()
+        prefs.edit()
+            .putString("history", updated.toString())
+            .apply()
+
         loadHistory()
     }
 
     private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     override fun onDestroy() {
