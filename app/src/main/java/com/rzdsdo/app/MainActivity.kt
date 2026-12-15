@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.util.Base64
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
@@ -93,11 +94,7 @@ class MainActivity : ComponentActivity() {
 
         setContentView(scroll)
 
-        addText(
-            "RZD SDO",
-            30f,
-            0xFFFF3030.toInt()
-        )
+        addText("RZD SDO", 30f, 0xFFFF3030.toInt())
 
         addText(
             "AI-помощник по обучению СДО РЖД",
@@ -148,8 +145,6 @@ class MainActivity : ComponentActivity() {
 
         root.addView(questionInput, params())
 
-        // Кнопка выбора фотографии
-
         val photoButton = makeButton("ВЫБРАТЬ ФОТО")
 
         photoButton.setOnClickListener {
@@ -157,8 +152,6 @@ class MainActivity : ComponentActivity() {
         }
 
         root.addView(photoButton, params())
-
-        // Голосовой ввод
 
         val voiceButton = makeButton("ГОЛОСОВОЙ ВВОД")
 
@@ -172,8 +165,6 @@ class MainActivity : ComponentActivity() {
             "Фотография не выбрана",
             13f
         )
-
-        // Отправка вопроса
 
         val sendButton = makeButton("ОТПРАВИТЬ ВОПРОС")
 
@@ -191,8 +182,6 @@ class MainActivity : ComponentActivity() {
         )
 
         addText("История вопросов", 20f)
-
-        // Очистка истории
 
         val clearButton = makeButton("ОЧИСТИТЬ ИСТОРИЮ")
 
@@ -288,7 +277,6 @@ class MainActivity : ComponentActivity() {
 
         val question = questionInput.text.toString().trim()
         val key = apiInput.text.toString().trim()
-
         val imageUri = selectedImage
 
         if (key.isEmpty()) {
@@ -393,8 +381,8 @@ class MainActivity : ComponentActivity() {
                 .use { stream ->
                     BitmapFactory.decodeStream(stream)
                 } ?: throw Exception(
-                "Не удалось открыть фотографию"
-            )
+                    "Не удалось открыть фотографию"
+                )
 
             val ratio = minOf(
                 1f,
@@ -425,11 +413,10 @@ class MainActivity : ComponentActivity() {
                 output
             )
 
-            val imageData =
-                android.util.Base64.encodeToString(
-                    output.toByteArray(),
-                    android.util.Base64.NO_WRAP
-                )
+            val imageData = Base64.encodeToString(
+                output.toByteArray(),
+                Base64.NO_WRAP
+            )
 
             parts.put(
                 JSONObject().put(
@@ -522,15 +509,18 @@ class MainActivity : ComponentActivity() {
             val result = StringBuilder()
 
             for (i in 0 until responseParts.length()) {
+
                 val part = responseParts.getJSONObject(i)
                 val text = part.optString("text")
 
                 if (text.isNotBlank()) {
                     result.append(text)
                 }
+            }
+
             return result.toString().ifBlank {
-                  "Gemini не вернул текстовый ответ."
-                }
+                "Gemini не вернул текстовый ответ."
+            }
 
         } finally {
             connection.disconnect()
@@ -615,7 +605,6 @@ class MainActivity : ComponentActivity() {
             }
 
             val deleteButton = Button(this).apply {
-
                 text = "УДАЛИТЬ"
 
                 setOnClickListener {
