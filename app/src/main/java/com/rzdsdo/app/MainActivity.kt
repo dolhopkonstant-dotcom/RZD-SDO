@@ -2,6 +2,7 @@
 package com.rzdsdo.app
 
 import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -13,7 +14,7 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var questionInput: EditText
     private lateinit var answerText: TextView
