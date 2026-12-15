@@ -37,26 +37,65 @@ jobs:
       - name: Locate Android SDK Manager
         shell: bash
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager | sort -V | tail -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK Manager not found"
+            echo "ERROR: SDK Manager not found"
             exit 1
           fi
+
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
 
       - name: Accept Android SDK licenses
         run: |
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          yes | "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" --licenses || true
 
-      - name: Install Android SDK components
+      - name: Install Android SDK
         run: |
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Validate AndroidManifest XML
+        shell: bash
+        run: |
+          echo "Checking AndroidManifest.xml..."
+
+          FILE="app/src/main/AndroidManifest.xml"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: Manifest file not found"
+            exit 1
+          fi
+
+          echo "Manifest contents:"
+          nl -ba "$FILE"
+
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              root = ET.parse(path).getroot()
+              print("XML syntax: OK")
+              print("Root element:", root.tag)
+
+              if root.tag != "manifest":
+                  raise ValueError("Root element must be manifest")
+
+          except Exception as error:
+              print("XML VALIDATION FAILED:")
+              print(error)
+              raise
+          PY
+
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle --no-daemon assembleDebug --stacktrace --info
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -65,4 +104,3 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
